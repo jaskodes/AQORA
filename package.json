@@ -8,7 +8,7 @@
     "dev": "npm run free-ports && concurrently -k -n client,server,ml -c cyan,green,magenta \"npm run dev:client\" \"npm run dev:server\" \"npm run dev:ml\"",
     "dev:client": "npm run dev --workspace client",
     "dev:server": "npm run dev --workspace server",
-    "dev:ml": "python -m uvicorn app.main:app --reload --app-dir ml-service --host 127.0.0.1 --port 8000",
+    "dev:ml": ".venv/bin/python -m uvicorn app.main:app --app-dir ml-service --host 127.0.0.1 --port 8000",
     "lint": "eslint client/src server/src scripts/free-ports.mjs --ext .js,.jsx,.mjs",
     "format": "prettier --write ."
   },
@@ -19,4 +19,3 @@
     "prettier": "^3.4.2"
   }
 }
-

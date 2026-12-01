@@ -137,6 +137,10 @@ function ensureMongo() {
   }
 }
 
+function mongoIsConnected() {
+  return mongoose.connection.readyState === 1;
+}
+
 async function mlRequest(route, { method = 'GET', body, contentType = 'application/json' } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), ML_TIMEOUT_MS);
@@ -245,11 +249,12 @@ async function cacheForecast({ city, request, response, forcedReplayDate }) {
   }
 
   const inputsHash = hashInputs(city, source, rawInput);
-  ensureMongo();
-  const cached = await Prediction.findOne({ city, modelVersion: health.model_version, inputsHash }).lean();
-  if (cached) {
-    response.set('X-AQORA-Cache', 'HIT');
-    return serializePrediction(cached, 'hit');
+  if (mongoIsConnected()) {
+    const cached = await Prediction.findOne({ city, modelVersion: health.model_version, inputsHash }).lean();
+    if (cached) {
+      response.set('X-AQORA-Cache', 'HIT');
+      return serializePrediction(cached, 'hit');
+    }
   }
 
   const mlResult = await mlRequest(`/predict${query}`, {
@@ -272,6 +277,10 @@ async function cacheForecast({ city, request, response, forcedReplayDate }) {
     topFeatures: mlResult.top_features || [],
     featureImportanceNote: mlResult.feature_importance_note || '',
   };
+  if (!mongoIsConnected()) {
+    response.set('X-AQORA-Cache', 'BYPASS');
+    return serializePrediction({ ...document, _id: `local-${inputsHash}` }, 'unavailable');
+  }
   let saved;
   let cacheStatus = 'miss';
   try {
@@ -337,7 +346,9 @@ app.get('/api/history', async (request, response, next) => {
     const city = validateCity(request.query.city);
     const days = Number(request.query.days ?? 30);
     if (!Number.isInteger(days) || days < 1 || days > 365) throw new ApiError(400, 'INVALID_DAYS', 'days must be an integer from 1 to 365.');
-    ensureMongo();
+    if (!mongoIsConnected()) {
+      return response.json({ city, days, forecasts: [], actuals_updated: 0, database: 'unavailable' });
+    }
     const records = await Prediction.find({ city }).sort({ targetDate: -1 }).limit(days).lean();
     if (records.length === 0) return response.json({ city, days, forecasts: [], actuals_updated: 0 });
 
