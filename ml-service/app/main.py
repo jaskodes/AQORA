@@ -7,6 +7,7 @@ adapter is intentionally an interface only until a provider is selected.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -22,6 +23,7 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -56,6 +58,7 @@ READING_WINDOW = 15  # 14 readings before day t plus the observed reading at t.
 TEST_TARGET_START = pd.Timestamp("2020-01-01")
 
 app = FastAPI(title="AQORA ML Service", version="1.1.0")
+ML_SERVICE_TOKEN = os.getenv("ML_SERVICE_TOKEN")
 cors_origins = [origin.strip() for origin in os.getenv(
     "ML_CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173"
 ).split(",") if origin.strip()]
@@ -65,6 +68,16 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def require_service_token(request: Request, call_next):
+    if ML_SERVICE_TOKEN and request.url.path != "/health":
+        expected = f"Bearer {ML_SERVICE_TOKEN}".encode()
+        supplied = request.headers.get("Authorization", "").encode()
+        if not hmac.compare_digest(supplied, expected):
+            return JSONResponse({"detail": "Invalid service token."}, status_code=401)
+    return await call_next(request)
 
 
 class InputAdapter(ABC):

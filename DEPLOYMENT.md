@@ -1,6 +1,6 @@
 # Hosted deployment (Render + MongoDB Atlas)
 
-This repository is prepared for a Render Blueprint deployment. The app remains a browser-based React site with a public Express API and a private FastAPI inference service. MongoDB Atlas stores forecast history and cache records.
+The Render Blueprint deploys a free React static site and two free web services for Express and FastAPI. A generated service token authenticates requests from Express to FastAPI. An Atlas M0 cluster stores forecast history and cache records.
 
 ## Before creating the Blueprint
 
@@ -11,11 +11,11 @@ This repository is prepared for a Render Blueprint deployment. The app remains a
 
 ## Create the services
 
-In Render, choose **New → Blueprint**, connect the repository, and let it read `render.yaml`. Keep the repository root as the root directory for all three services; ML and API code read files from other root folders. Put the API and ML service in the same Render region so their private network connection works.
+In Render, choose **New → Blueprint**, connect the repository, and let it read `render.yaml`. Keep the repository root as the root directory for all three services. Confirm both web services show the Free plan. Enter the Atlas URI at the Blueprint prompt and use `https://placeholder.invalid` for each service URL until Render assigns its public addresses.
 
 The Blueprint creates:
 
-- `aqora-ml`: private Python service, replay mode, port 8000.
+- `aqora-ml`: free Python web service in replay mode, with a public health endpoint and token authentication for other routes.
 - `aqora-api`: public Node service, health check at `/health`.
 - `aqora-client`: public static site served from `client/dist`.
 
@@ -24,11 +24,13 @@ After the first deployment, open each service's **Environment** page and set the
 | Service | Key | Value |
 | --- | --- | --- |
 | `aqora-api` | `MONGODB_URI` | Atlas connection string, including the database name |
-| `aqora-api` | `ML_SERVICE_URL` | `http://` plus the private address for `aqora-ml` from Render's Connect panel (include port `8000` if shown) |
+| `aqora-api` | `ML_SERVICE_URL` | Full public HTTPS URL of `aqora-ml`, e.g. `https://aqora-ml.onrender.com` |
 | `aqora-api` | `CLIENT_ORIGIN` | Full public URL of `aqora-client`, e.g. `https://aqora-client.onrender.com` |
 | `aqora-client` | `VITE_API_URL` | Full public URL of `aqora-api`, e.g. `https://aqora-api.onrender.com` |
 
-Save changes and redeploy the API and client after adding their values. `VITE_API_URL` is compiled into the frontend during its build; it is public configuration, so never put credentials in it.
+Copy the API's outbound IP ranges from **aqora-api → Connect → Outbound** and add each range to the Atlas project's IP Access List. Then save and deploy the API and choose **Save, rebuild, and deploy** for the client. `VITE_API_URL` is public configuration compiled into the frontend.
+
+Free web services sleep after 15 minutes of inactivity. If the dashboard has trouble loading after it has been idle, open `/health` on both web services in the browser and reload the dashboard once both endpoints respond.
 
 ## Verify
 

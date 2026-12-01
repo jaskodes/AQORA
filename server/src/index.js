@@ -16,6 +16,7 @@ const app = express();
 const ROOT_DIR = path.resolve(SERVER_DIR, '..');
 const ML_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 const ML_TIMEOUT_MS = Number(process.env.ML_TIMEOUT_MS || 15000);
+const ML_SERVICE_TOKEN = process.env.ML_SERVICE_TOKEN;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://127.0.0.1:5173';
 const REPORT_ROOT = path.join(ROOT_DIR, 'ml', 'reports');
 
@@ -144,10 +145,13 @@ function mongoIsConnected() {
 async function mlRequest(route, { method = 'GET', body, contentType = 'application/json' } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), ML_TIMEOUT_MS);
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = contentType;
+  if (ML_SERVICE_TOKEN) headers.Authorization = `Bearer ${ML_SERVICE_TOKEN}`;
   try {
     const response = await fetch(`${ML_URL}${route}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': contentType },
+      headers,
       body,
       signal: controller.signal,
     });
